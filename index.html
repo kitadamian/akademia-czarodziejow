@@ -1,0 +1,1059 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Akademia Czarodziejów: Pojedynek Zaklęć</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Czcionki Google: Cinzel (magiczne nagłówki) i Inter (czytelny interfejs) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        serif: ['Cinzel', 'Georgia', 'serif'],
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        magic: {
+                            gold: '#d4af37',
+                            goldLight: '#f3e5ab',
+                            darkBg: '#0b0e17',
+                            darkCard: '#141a2b',
+                            purple: '#6b21a8',
+                            lightBg: '#f5f0e6',
+                            lightCard: '#fffdf9'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Zapobieganie niechcianemu zoomowaniu i zaznaczaniu na urządzeniach mobilnych */
+        body {
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+            overflow-x: hidden;
+        }
+
+        /* Szklane karty (Glassmorphism) */
+        .glass-panel {
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            transition: background-color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .dark .glass-panel {
+            background: rgba(20, 26, 43, 0.78);
+            border: 1px solid rgba(212, 175, 55, 0.25);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+
+        html:not(.dark) .glass-panel {
+            background: rgba(255, 253, 249, 0.85);
+            border: 1px solid rgba(180, 138, 44, 0.35);
+            box-shadow: 0 10px 25px rgba(74, 55, 20, 0.12);
+        }
+
+        /* Animacja unoszenia się */
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-6px); }
+        }
+        .animate-float {
+            animation: float 3.5s ease-in-out infinite;
+        }
+
+        /* Animacja wstrząsu przy otrzymaniu obrażeń */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-8px) rotate(-1deg); }
+            40% { transform: translateX(8px) rotate(1deg); }
+            60% { transform: translateX(-6px); }
+            80% { transform: translateX(6px); }
+        }
+        .animate-shake {
+            animation: shake 0.4s ease-in-out;
+        }
+
+        /* Animacja magicznego przycisku */
+        .spell-btn {
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+        }
+        .spell-btn:active:not(:disabled) {
+            transform: scale(0.95);
+        }
+        .spell-btn::after {
+            content: '';
+            position: absolute;
+            top: -50%;
+            left: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle, rgba(255,255,255,0.18) 0%, transparent 60%);
+            opacity: 0;
+            transition: opacity 0.2s;
+            pointer-events: none;
+        }
+        .spell-btn:hover:not(:disabled)::after {
+            opacity: 1;
+        }
+
+        /* Płynny gradient tła */
+        .bg-magic-gradient {
+            background-size: 200% 200%;
+            transition: background 0.5s ease;
+        }
+        .dark .bg-magic-gradient {
+            background: radial-gradient(circle at 20% 20%, #1e1b4b 0%, #0b0e17 55%, #05070d 100%);
+        }
+        html:not(.dark) .bg-magic-gradient {
+            background: radial-gradient(circle at 20% 20%, #fef3c7 0%, #f5f0e6 60%, #e7dcc8 100%);
+        }
+        
+        /* Canvas w tle na iskierki */
+        #bgCanvas, #fxCanvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+        #bgCanvas { z-index: 0; }
+        #fxCanvas { z-index: 40; }
+
+        /* Stylizacja paska przewijania dla logu walki */
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(212, 175, 55, 0.4);
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body class="bg-magic-gradient text-slate-900 dark:text-slate-100 min-h-screen flex flex-col font-sans antialiased">
+
+    <!-- Canvas tła (magiczne iskierki) oraz Canvas efektów zaklęć -->
+    <canvas id="bgCanvas"></canvas>
+    <canvas id="fxCanvas"></canvas>
+
+    <!-- Główny kontener aplikacji -->
+    <div class="relative z-10 flex flex-col min-h-screen max-w-5xl mx-auto w-full px-3 sm:px-6 py-3">
+
+        <!-- GÓRNY PASEK NAWIGACJI -->
+        <header class="glass-panel rounded-2xl px-4 py-3 mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 cursor-pointer" onclick="app.showScreen('start')">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-purple-700 flex items-center justify-center shadow-lg text-white text-lg">
+                    ✨
+                </div>
+                <div>
+                    <h1 class="font-serif font-bold text-base sm:text-xl leading-tight tracking-wide text-amber-700 dark:text-amber-400">
+                        Akademia Czarodziejów
+                    </h1>
+                    <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium">Pojedynek Zaklęć</p>
+                </div>
+            </div>
+
+            <!-- Kontrolki: Muzyka, SFX, Motyw, O autorze -->
+            <div class="flex items-center gap-1.5 sm:gap-2">
+                <button id="btnMusic" onclick="audioEngine.toggleMusic()" title="Włącz/Wyłącz muzykę w tle"
+                    class="p-2 sm:px-3 sm:py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition">
+                    <span id="musicIcon">🎵</span>
+                    <span class="hidden sm:inline" id="musicLabel">Muzyka: WYŁ</span>
+                </button>
+                <button id="btnSfx" onclick="audioEngine.toggleSfx()" title="Włącz/Wyłącz efekty dźwiękowe"
+                    class="p-2 sm:px-3 sm:py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-xs sm:text-sm font-medium flex items-center gap-1.5 transition">
+                    <span id="sfxIcon">🔊</span>
+                    <span class="hidden sm:inline" id="sfxLabel">SFX: WŁ</span>
+                </button>
+                <button id="btnTheme" onclick="app.toggleTheme()" title="Zmień motyw (Ciemny/Jasny)"
+                    class="p-2 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-sm transition">
+                    <span id="themeIcon">☀️</span>
+                </button>
+                <button onclick="app.toggleAuthorModal(true)" title="Informacje o autorze"
+                    class="px-2.5 py-2 rounded-xl border border-purple-500/30 bg-purple-500/10 hover:bg-purple-500/20 text-xs sm:text-sm font-medium transition">
+                    ℹ️ <span class="hidden md:inline">O autorze</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- GŁÓWNA ZAWARTOŚĆ (Ekrany przełączane dynamicznie) -->
+        <main class="flex-grow flex flex-col justify-center">
+
+            <!-- 1. EKRAN STARTOWY: WYBÓR DOMU -->
+            <section id="screenStart" class="w-full">
+                <div class="glass-panel rounded-3xl p-5 sm:p-8 text-center">
+                    <div class="inline-block px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs font-semibold uppercase tracking-widest mb-3">
+                        Rok Szkolny 2026/2027
+                    </div>
+                    <h2 class="font-serif text-2xl sm:text-4xl font-extrabold mb-3 bg-gradient-to-r from-amber-600 via-yellow-500 to-purple-600 dark:from-amber-300 dark:via-yellow-200 dark:to-purple-400 bg-clip-text text-transparent">
+                        Wybierz Swój Dom
+                    </h2>
+                    <p class="text-sm sm:text-base text-slate-600 dark:text-slate-300 max-w-2xl mx-auto mb-6">
+                        Każdy dom obdarza czarodzieja unikalną magią. Stań na arenie pojedynków, rzucaj zaklęcia, kontruj ataki rywali i pokonaj Mrocznego Czarodzieja!
+                    </p>
+
+                    <!-- Siatka wyboru 4 domów -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6" id="housesGrid">
+                        <!-- Generowane przez JS -->
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+                        <button id="btnStartGame" onclick="game.startGame()" disabled
+                            class="w-full sm:w-auto px-8 py-3.5 rounded-2xl font-serif font-bold text-base sm:text-lg tracking-wider bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 shadow-lg shadow-amber-500/25 disabled:opacity-40 disabled:cursor-not-allowed transition transform hover:scale-[1.02]">
+                            Rozpocznij Pojedynek ⚡
+                        </button>
+                    </div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-4">
+                        💡 Wskazówka: Na komputerze możesz też używać klawiszy <strong>1 – 5</strong>, aby szybko rzucać zaklęcia!
+                    </p>
+                </div>
+            </section>
+
+            <!-- 2. EKRAN ARENY POJEDYNKU -->
+            <section id="screenGame" class="hidden w-full flex flex-col gap-3 sm:gap-4">
+                
+                <!-- Pasek postępu i punktów -->
+                <div class="glass-panel rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+                    <div class="flex items-center gap-3">
+                        <span class="font-serif font-bold text-amber-700 dark:text-amber-400" id="stageDisplay">Pojedynek 1 / 4</span>
+                        <span class="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-700 dark:text-purple-300 font-semibold" id="comboDisplay">Combo: x0</span>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="font-semibold">Wynik: <span id="scoreDisplay" class="text-amber-600 dark:text-amber-400">0</span> pkt</span>
+                        <button onclick="app.showScreen('start')" class="text-slate-500 hover:text-red-500 transition font-medium">
+                            ✖ Wyjdź
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Pole bitwy: Gracz vs Przeciwnik -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
+                    
+                    <!-- Karta Gracza -->
+                    <div id="playerCard" class="glass-panel rounded-3xl p-4 sm:p-5 relative overflow-hidden">
+                        <div class="flex items-center justify-between mb-3">
+                            <div class="flex items-center gap-3">
+                                <div id="playerAvatar" class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center text-2xl sm:text-3xl shadow-inner border border-white/20 animate-float">
+                                    🦁
+                                </div>
+                                <div>
+                                    <h3 id="playerName" class="font-serif font-bold text-base sm:text-lg leading-tight">Uczeń</h3>
+                                    <p id="playerHouseBadge" class="text-xs font-medium text-amber-600 dark:text-amber-400">Szlachetny Gryf</p>
+                                </div>
+                            </div>
+                            <div id="playerShieldBadge" class="hidden px-2.5 py-1 rounded-full bg-cyan-500/20 border border-cyan-400/50 text-cyan-600 dark:text-cyan-300 text-xs font-bold animate-pulse">
+                                🛡️ Tarcza
+                            </div>
+                        </div>
+
+                        <!-- Pasek Zdrowia (HP) -->
+                        <div class="mb-2.5">
+                            <div class="flex justify-between text-xs font-semibold mb-1">
+                                <span>❤️ Zdrowie</span>
+                                <span id="playerHpText">100 / 100</span>
+                            </div>
+                            <div class="w-full h-3.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden p-0.5">
+                                <div id="playerHpBar" class="h-full bg-gradient-to-r from-emerald-500 to-green-400 rounded-full transition-all duration-300" style="width: 100%"></div>
+                            </div>
+                        </div>
+
+                        <!-- Pasek Many (MP) -->
+                        <div>
+                            <div class="flex justify-between text-xs font-semibold mb-1">
+                                <span>💧 Mana</span>
+                                <span id="playerManaText">60 / 60</span>
+                            </div>
+                            <div class="w-full h-3 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden p-0.5">
+                                <div id="playerManaBar" class="h-full bg-gradient-to-r from-blue-600 to-cyan-400 rounded-full transition-all duration-300" style="width: 100%"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Karta Przeciwnika -->
+                    <div id="enemyCard" class="glass-panel rounded-3xl p-4 sm:p-5 relative overflow-hidden">
+                        <div class="flex items-center justify-between mb-3">
+                            <div class="flex items-center gap-3">
+                                <div id="enemyAvatar" class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-slate-700 to-purple-900 flex items-center justify-center text-2xl sm:text-3xl shadow-inner border border-purple-500/30 animate-float">
+                                    🧙‍♂️
+                                </div>
+                                <div>
+                                    <h3 id="enemyName" class="font-serif font-bold text-base sm:text-lg leading-tight">Rywal</h3>
+                                    <p id="enemyTitle" class="text-xs font-medium text-purple-600 dark:text-purple-400">Uczeń Akademii</p>
+                                </div>
+                            </div>
+                            <div id="enemyShieldBadge" class="hidden px-2.5 py-1 rounded-full bg-purple-500/20 border border-purple-400/50 text-purple-600 dark:text-purple-300 text-xs font-bold animate-pulse">
+                                🛡️ Bariera
+                            </div>
+                        </div>
+
+                        <!-- Pasek Zdrowia Przeciwnika -->
+                        <div class="mb-2.5">
+                            <div class="flex justify-between text-xs font-semibold mb-1">
+                                <span>💀 Zdrowie</span>
+                                <span id="enemyHpText">80 / 80</span>
+                            </div>
+                            <div class="w-full h-3.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden p-0.5">
+                                <div id="enemyHpBar" class="h-full bg-gradient-to-r from-rose-600 to-red-400 rounded-full transition-all duration-300" style="width: 100%"></div>
+                            </div>
+                        </div>
+
+                        <!-- Zamiar / Informacja o ruchu przeciwnika -->
+                        <div class="mt-3 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800/70 text-xs flex items-center justify-between">
+                            <span class="text-slate-500 dark:text-slate-400">Następny zamiar:</span>
+                            <span id="enemyIntent" class="font-semibold text-amber-600 dark:text-amber-300">⚡ Szykuje zaklęcie</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Księga Zaklęć (Przyciski akcji - duże i wygodne dla dotyku) -->
+                <div class="glass-panel rounded-3xl p-4 sm:p-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <h4 class="font-serif font-bold text-sm sm:text-base text-amber-700 dark:text-amber-400">Twoja Różdżka – Wybierz Zaklęcie</h4>
+                        <span id="turnIndicator" class="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">Twoja tura</span>
+                    </div>
+
+                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3" id="spellsGrid">
+                        <!-- Generowane przez JS -->
+                    </div>
+
+                    <!-- Krótki dziennik walki (Battle Log) -->
+                    <div class="mt-4 pt-3 border-t border-slate-200 dark:border-slate-700/60">
+                        <div id="battleLog" class="h-20 sm:h-24 overflow-y-auto custom-scroll text-xs sm:text-sm space-y-1 pr-1 text-slate-700 dark:text-slate-300">
+                            <p class="italic text-slate-500">Pojedynek się rozpoczyna. Wybierz swoje pierwsze zaklęcie!</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 3. EKRAN KOŃCOWY (ZWYCIĘSTWO / PORAŻKA) -->
+            <section id="screenEnd" class="hidden w-full">
+                <div class="glass-panel rounded-3xl p-6 sm:p-10 text-center max-w-xl mx-auto">
+                    <div id="endIcon" class="text-6xl mb-4 animate-float">🏆</div>
+                    <h2 id="endTitle" class="font-serif text-3xl font-extrabold mb-2 text-amber-600 dark:text-amber-400">Zwycięstwo!</h2>
+                    <p id="endMessage" class="text-sm sm:text-base text-slate-600 dark:text-slate-300 mb-6">
+                        Udało Ci się pokonać wszystkich przeciwników i obronić honor swojego domu!
+                    </p>
+                    <div class="grid grid-cols-2 gap-3 mb-6">
+                        <div class="rounded-2xl bg-amber-500/10 border border-amber-500/25 p-3">
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Zdobyte punkty</p>
+                            <p id="endScore" class="font-serif text-2xl font-bold text-amber-600 dark:text-amber-400">0</p>
+                        </div>
+                        <div class="rounded-2xl bg-purple-500/10 border border-purple-500/25 p-3">
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Najwyższe Combo</p>
+                            <p id="endCombo" class="font-serif text-2xl font-bold text-purple-600 dark:text-purple-400">x0</p>
+                        </div>
+                    </div>
+                    <div class="flex flex-col sm:flex-row gap-3 justify-center">
+                        <button id="btnNextAction" onclick="game.startGame()"
+                            class="px-6 py-3 rounded-2xl font-serif font-bold bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 shadow-lg hover:brightness-110 transition">
+                            Zagraj ponownie
+                        </button>
+                        <button onclick="app.showScreen('start')"
+                            class="px-6 py-3 rounded-2xl font-serif font-semibold border border-amber-500/40 hover:bg-amber-500/10 transition">
+                            Zmień dom
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+
+        <!-- STOPKA Z INFORMACJĄ O AUTORZE -->
+        <footer class="mt-6 text-center text-xs sm:text-sm text-slate-500 dark:text-slate-400 py-3">
+            <div class="glass-panel inline-flex flex-wrap items-center justify-center gap-2 px-5 py-2.5 rounded-2xl">
+                <span>Stworzone przez: <strong class="text-slate-800 dark:text-slate-200">Damian Kita</strong></span>
+                <span>•</span>
+                <a href="https://linktr.ee/kitadamian" target="_blank" rel="noopener noreferrer"
+                    class="text-amber-600 dark:text-amber-400 hover:underline font-semibold inline-flex items-center gap-1">
+                    https://linktr.ee/kitadamian ↗
+                </a>
+            </div>
+        </footer>
+    </div>
+
+    <!-- MODAL: O AUTORZE -->
+    <div id="authorModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 backdrop-blur-sm p-4" onclick="if(event.target===this) app.toggleAuthorModal(false)">
+        <div class="glass-panel rounded-3xl max-w-md w-full p-6 text-center relative animate-float" style="animation: none;">
+            <button onclick="app.toggleAuthorModal(false)" class="absolute top-4 right-4 text-slate-400 hover:text-amber-500 text-xl font-bold">✕</button>
+            <div class="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-amber-400 to-purple-700 flex items-center justify-center text-3xl shadow-lg mb-4 text-white">
+                🧙‍♂️
+            </div>
+            <h3 class="font-serif text-2xl font-bold text-amber-600 dark:text-amber-400 mb-1">O autorze</h3>
+            <p class="text-sm text-slate-600 dark:text-slate-300 mb-4">
+                Gra <strong>Akademia Czarodziejów: Pojedynek Zaklęć</strong> została stworzona z pasją do magii, nowoczesnego webdesignu i interaktywnej rozrywki.
+            </p>
+            <div class="rounded-2xl bg-amber-500/10 border border-amber-500/30 p-4 mb-5">
+                <p class="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Autor projektu</p>
+                <p class="font-serif text-xl font-bold text-slate-900 dark:text-white mb-2">Damian Kita</p>
+                <a href="https://linktr.ee/kitadamian" target="_blank" rel="noopener noreferrer"
+                    class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-semibold text-sm shadow-md transition">
+                    https://linktr.ee/kitadamian ↗
+                </a>
+            </div>
+            <button onclick="app.toggleAuthorModal(false)" class="text-xs text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 underline">
+                Zamknij okno
+            </button>
+        </div>
+    </div>
+
+    <!-- SKRYPT GRY, AUDIO API I EFEKTÓW -->
+    <script>
+        /**
+         * 1. SILNIK AUDIO (Web Audio API)
+         * Generuje nastrojową muzykę w tle (magiczną melodię w stylu celesty/harfy)
+         * oraz efekty dźwiękowe dla zaklęć bez użycia zewnętrznych plików MP3.
+         */
+        const audioEngine = {
+            ctx: null,
+            musicEnabled: false,
+            sfxEnabled: true,
+            musicInterval: null,
+            step: 0,
+            // Magiczna skala (a-moll / harmoniczna, nawiązująca do klimatu tajemniczości)
+            melody: [
+                440.00, 523.25, 493.88, 440.00, 659.25, 587.33, 493.88, 440.00,
+                523.25, 493.88, 415.30, 493.88, 329.63, null,   440.00, 523.25
+            ],
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AudioCtx();
+                }
+                if (this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            },
+
+            toggleMusic() {
+                this.init();
+                this.musicEnabled = !this.musicEnabled;
+                document.getElementById('musicIcon').textContent = this.musicEnabled ? '🎶' : '🎵';
+                document.getElementById('musicLabel').textContent = this.musicEnabled ? 'Muzyka: WŁ' : 'Muzyka: WYŁ';
+
+                if (this.musicEnabled) {
+                    this.startMusicLoop();
+                } else {
+                    clearInterval(this.musicInterval);
+                    this.musicInterval = null;
+                }
+            },
+
+            toggleSfx() {
+                this.init();
+                this.sfxEnabled = !this.sfxEnabled;
+                document.getElementById('sfxIcon').textContent = this.sfxEnabled ? '🔊' : '🔇';
+                document.getElementById('sfxLabel').textContent = this.sfxEnabled ? 'SFX: WŁ' : 'SFX: WYŁ';
+                if (this.sfxEnabled) this.playTone(523.25, 'sine', 0.1, 0.08);
+            },
+
+            startMusicLoop() {
+                if (this.musicInterval) clearInterval(this.musicInterval);
+                this.step = 0;
+                this.musicInterval = setInterval(() => {
+                    if (!this.musicEnabled) return;
+                    const freq = this.melody[this.step % this.melody.length];
+                    if (freq) {
+                        this.playCelestaNote(freq, 1.4, 0.045);
+                        // Subtelna kwinta w tle co 4 dźwięki
+                        if (this.step % 4 === 0) {
+                            this.playCelestaNote(freq / 2, 2.2, 0.03);
+                        }
+                    }
+                    this.step++;
+                }, 460);
+            },
+
+            playCelestaNote(freq, duration, volume) {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, now);
+
+                gain.gain.setValueAtTime(0.001, now);
+                gain.gain.linearRampToValueAtTime(volume, now + 0.04);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + duration);
+            },
+
+            playTone(freq, type, duration, volume = 0.1, slideFreq = null) {
+                if (!this.sfxEnabled) return;
+                this.init();
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now);
+                if (slideFreq) {
+                    osc.frequency.exponentialRampToValueAtTime(slideFreq, now + duration);
+                }
+
+                gain.gain.setValueAtTime(volume, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + duration);
+            },
+
+            playSfx(kind) {
+                if (!this.sfxEnabled) return;
+                this.init();
+                switch (kind) {
+                    case 'attack':
+                        this.playTone(620, 'sawtooth', 0.22, 0.07, 140);
+                        break;
+                    case 'fire':
+                        this.playTone(280, 'triangle', 0.35, 0.11, 70);
+                        setTimeout(() => this.playTone(420, 'sawtooth', 0.18, 0.05, 110), 60);
+                        break;
+                    case 'shield':
+                        this.playTone(330, 'sine', 0.3, 0.08, 660);
+                        setTimeout(() => this.playTone(495, 'sine', 0.25, 0.07, 740), 70);
+                        break;
+                    case 'heal':
+                        this.playTone(440, 'sine', 0.2, 0.08);
+                        setTimeout(() => this.playTone(554, 'sine', 0.2, 0.08), 90);
+                        setTimeout(() => this.playTone(659, 'sine', 0.35, 0.09), 180);
+                        break;
+                    case 'hit':
+                        this.playTone(150, 'square', 0.18, 0.09, 55);
+                        break;
+                    case 'reflect':
+                        this.playTone(880, 'sine', 0.25, 0.1, 1320);
+                        break;
+                    case 'win':
+                        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+                            setTimeout(() => this.playCelestaNote(f, 0.6, 0.12), i * 130);
+                        });
+                        break;
+                    case 'lose':
+                        [329.63, 293.66, 261.63, 196.00].forEach((f, i) => {
+                            setTimeout(() => this.playTone(f, 'sawtooth', 0.35, 0.06), i * 160);
+                        });
+                        break;
+                }
+            }
+        };
+
+        /**
+         * 2. EFEKTY WIZUALNE NA CANVAS (Iskierki w tle + Cząsteczki zaklęć)
+         */
+        const visualFX = {
+            bgCanvas: document.getElementById('bgCanvas'),
+            fxCanvas: document.getElementById('fxCanvas'),
+            bgCtx: null,
+            fxCtx: null,
+            stars: [],
+            particles: [],
+
+            init() {
+                this.bgCtx = this.bgCanvas.getContext('2d');
+                this.fxCtx = this.fxCanvas.getContext('2d');
+                this.resize();
+                window.addEventListener('resize', () => this.resize());
+
+                // Tworzenie iskierek w tle
+                for (let i = 0; i < 45; i++) {
+                    this.stars.push({
+                        x: Math.random() * window.innerWidth,
+                        y: Math.random() * window.innerHeight,
+                        r: Math.random() * 2 + 0.6,
+                        vy: -(Math.random() * 0.35 + 0.1),
+                        alpha: Math.random() * 0.7 + 0.2,
+                        phase: Math.random() * Math.PI * 2
+                    });
+                }
+                this.loop();
+            },
+
+            resize() {
+                this.bgCanvas.width = this.fxCanvas.width = window.innerWidth;
+                this.bgCanvas.height = this.fxCanvas.height = window.innerHeight;
+            },
+
+            spawnBurst(color, count = 28, origin = 'center') {
+                const cx = origin === 'player' ? window.innerWidth * 0.28 :
+                           origin === 'enemy' ? window.innerWidth * 0.72 : window.innerWidth * 0.5;
+                const cy = window.innerHeight * 0.35;
+
+                for (let i = 0; i < count; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = Math.random() * 6 + 2;
+                    this.particles.push({
+                        x: cx,
+                        y: cy,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed,
+                        life: 1,
+                        decay: Math.random() * 0.025 + 0.018,
+                        size: Math.random() * 5 + 2.5,
+                        color
+                    });
+                }
+            },
+
+            loop() {
+                // Tło
+                this.bgCtx.clearRect(0, 0, this.bgCanvas.width, this.bgCanvas.height);
+                const isDark = document.documentElement.classList.contains('dark');
+                this.stars.forEach(s => {
+                    s.y += s.vy;
+                    s.phase += 0.03;
+                    if (s.y < -5) {
+                        s.y = this.bgCanvas.height + 5;
+                        s.x = Math.random() * this.bgCanvas.width;
+                    }
+                    const a = s.alpha * (0.6 + 0.4 * Math.sin(s.phase));
+                    this.bgCtx.fillStyle = isDark ? `rgba(243, 229, 171, ${a})` : `rgba(180, 130, 30, ${a * 0.6})`;
+                    this.bgCtx.beginPath();
+                    this.bgCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                    this.bgCtx.fill();
+                });
+
+                // Cząsteczki zaklęć
+                this.fxCtx.clearRect(0, 0, this.fxCanvas.width, this.fxCanvas.height);
+                for (let i = this.particles.length - 1; i >= 0; i--) {
+                    const p = this.particles[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.life -= p.decay;
+                    if (p.life <= 0) {
+                        this.particles.splice(i, 1);
+                        continue;
+                    }
+                    this.fxCtx.globalAlpha = p.life;
+                    this.fxCtx.fillStyle = p.color;
+                    this.fxCtx.beginPath();
+                    this.fxCtx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+                    this.fxCtx.fill();
+                }
+                this.fxCtx.globalAlpha = 1;
+                requestAnimationFrame(() => this.loop());
+            }
+        };
+
+        /**
+         * 3. DANE GRY: DOMY, ZAKLĘCIA, PRZECIWNICY
+         */
+        const HOUSES = [
+            {
+                id: 'gryf',
+                name: 'Szlachetny Gryf',
+                emoji: '🦁',
+                colorClass: 'from-red-700 to-amber-600',
+                bonusText: '+15% obrażeń zaklęć ataku',
+                dmgMult: 1.15, maxHp: 100, maxMana: 60
+            },
+            {
+                id: 'kruk',
+                name: 'Mądry Kruk',
+                emoji: '🦅',
+                colorClass: 'from-blue-800 to-indigo-600',
+                bonusText: '+20 maks. Many i szybsza regeneracja',
+                dmgMult: 1.0, maxHp: 95, maxMana: 80
+            },
+            {
+                id: 'borsuk',
+                name: 'Wierny Borsuk',
+                emoji: '🦡',
+                colorClass: 'from-amber-600 to-yellow-500',
+                bonusText: '+25 maks. Zdrowia i silniejsze leczenie',
+                dmgMult: 1.0, maxHp: 125, maxMana: 60
+            },
+            {
+                id: 'waz',
+                name: 'Sprytny Wąż',
+                emoji: '🐍',
+                colorClass: 'from-emerald-800 to-teal-600',
+                bonusText: '+10% obrażeń i szansa na cios krytyczny',
+                dmgMult: 1.1, maxHp: 105, maxMana: 65
+            }
+        ];
+
+        const SPELLS = [
+            { id: 'disarm', key: '1', name: 'Rozbrojenie', icon: '⚡', mana: 0, type: 'attack', dmg: 16, color: '#facc15', desc: 'Podstawowy atak (+10 MP)' },
+            { id: 'fire', key: '2', name: 'Ognisty Podmuch', icon: '🔥', mana: 18, type: 'fire', dmg: 29, color: '#f97316', desc: 'Silny ogień (29 obr.)' },
+            { id: 'bolt', key: '3', name: 'Błyskawica', icon: '🌩️', mana: 25, type: 'attack', dmg: 38, color: '#38bdf8', desc: 'Potężny piorun (38 obr.)' },
+            { id: 'shield', key: '4', name: 'Tarcza', icon: '🛡️', mana: 12, type: 'shield', dmg: 0, color: '#22d3ee', desc: 'Odbija atak rywala' },
+            { id: 'heal', key: '5', name: 'Uzdrowienie', icon: '💚', mana: 16, type: 'heal', dmg: 28, color: '#34d399', desc: 'Leczy +28 HP' }
+        ];
+
+        const ENEMIES = [
+            { name: 'Filip Cień', title: 'Uczeń 1. roku', emoji: '🧑‍🎓', maxHp: 75, atk: 13 },
+            { name: 'Mirella Mgła', title: 'Mistrzyni Eliksirów', emoji: '🧙‍♀️', maxHp: 100, atk: 17 },
+            { name: 'Lord Ignis', title: 'Strażnik Wieży', emoji: '🧛‍♂️', maxHp: 130, atk: 21 },
+            { name: 'Mroczny Czarodziej', title: 'Finałowy Boss', emoji: '💀', maxHp: 165, atk: 25 }
+        ];
+
+        /**
+         * 4. ZARZĄDZANIE APLIKACJĄ (UI, MOTYW, MODALE)
+         */
+        const app = {
+            selectedHouse: null,
+
+            init() {
+                visualFX.init();
+                this.renderHouses();
+                this.renderSpells();
+                this.updateThemeIcon();
+
+                // Obsługa klawiatury (klawisze 1-5)
+                window.addEventListener('keydown', (e) => {
+                    if (document.getElementById('screenGame').classList.contains('hidden')) return;
+                    const idx = ['1', '2', '3', '4', '5'].indexOf(e.key);
+                    if (idx !== -1 && SPELLS[idx]) {
+                        game.castPlayerSpell(SPELLS[idx].id);
+                    }
+                });
+            },
+
+            renderHouses() {
+                const grid = document.getElementById('housesGrid');
+                grid.innerHTML = HOUSES.map(h => `
+                    <button onclick="app.selectHouse('${h.id}')" id="house-${h.id}"
+                        class="house-card text-left p-4 rounded-2xl border-2 border-transparent bg-white/50 dark:bg-slate-800/60 hover:border-amber-400/70 transition flex flex-col gap-2">
+                        <div class="w-12 h-12 rounded-xl bg-gradient-to-br ${h.colorClass} flex items-center justify-center text-2xl shadow-md">
+                            ${h.emoji}
+                        </div>
+                        <h3 class="font-serif font-bold text-base">${h.name}</h3>
+                        <p class="text-xs text-slate-600 dark:text-slate-300 leading-snug">${h.bonusText}</p>
+                    </button>
+                `).join('');
+            },
+
+            selectHouse(id) {
+                audioEngine.playTone(523.25, 'sine', 0.12, 0.08);
+                this.selectedHouse = HOUSES.find(h => h.id === id);
+                document.querySelectorAll('.house-card').forEach(el => {
+                    el.classList.remove('ring-2', 'ring-amber-400', 'border-amber-400', 'scale-[1.02]');
+                });
+                const active = document.getElementById(`house-${id}`);
+                if (active) active.classList.add('ring-2', 'ring-amber-400', 'border-amber-400', 'scale-[1.02]');
+                document.getElementById('btnStartGame').disabled = false;
+            },
+
+            renderSpells() {
+                const grid = document.getElementById('spellsGrid');
+                grid.innerHTML = SPELLS.map(s => `
+                    <button id="spellBtn-${s.id}" onclick="game.castPlayerSpell('${s.id}')"
+                        class="spell-btn p-3 rounded-2xl border border-amber-500/30 bg-white/60 dark:bg-slate-800/80 hover:border-amber-400 text-left flex flex-col justify-between gap-1 min-h-[92px]">
+                        <div class="flex items-center justify-between w-full">
+                            <span class="text-2xl">${s.icon}</span>
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-700 dark:text-blue-300">${s.mana === 0 ? '+10 MP' : s.mana + ' MP'}</span>
+                        </div>
+                        <div>
+                            <div class="font-serif font-bold text-xs sm:text-sm leading-tight">${s.name}</div>
+                            <div class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">${s.desc}</div>
+                        </div>
+                    </button>
+                `).join('');
+            },
+
+            showScreen(name) {
+                ['screenStart', 'screenGame', 'screenEnd'].forEach(id => {
+                    document.getElementById(id).classList.add('hidden');
+                });
+                const map = { start: 'screenStart', game: 'screenGame', end: 'screenEnd' };
+                document.getElementById(map[name]).classList.remove('hidden');
+            },
+
+            toggleTheme() {
+                document.documentElement.classList.toggle('dark');
+                this.updateThemeIcon();
+            },
+
+            updateThemeIcon() {
+                const isDark = document.documentElement.classList.contains('dark');
+                document.getElementById('themeIcon').textContent = isDark ? '☀️' : '🌙';
+            },
+
+            toggleAuthorModal(show) {
+                const modal = document.getElementById('authorModal');
+                if (show) {
+                    modal.classList.remove('hidden');
+                    modal.classList.add('flex');
+                } else {
+                    modal.classList.add('hidden');
+                    modal.classList.remove('flex');
+                }
+            }
+        };
+
+        /**
+         * 5. LOGIKA POJEDYNKU (Turowa z systemem kontr i combo)
+         */
+        const game = {
+            stage: 0,
+            score: 0,
+            combo: 0,
+            maxCombo: 0,
+            isPlayerTurn: true,
+            player: { hp: 100, maxHp: 100, mana: 60, maxMana: 60, shield: false },
+            enemy: { hp: 75, maxHp: 75, atk: 13, shield: false, data: null },
+
+            startGame() {
+                if (!app.selectedHouse) app.selectedHouse = HOUSES[0];
+                audioEngine.init();
+                this.stage = 0;
+                this.score = 0;
+                this.combo = 0;
+                this.maxCombo = 0;
+                this.player.maxHp = app.selectedHouse.maxHp;
+                this.player.hp = this.player.maxHp;
+                this.player.maxMana = app.selectedHouse.maxMana;
+                this.player.mana = this.player.maxMana;
+                this.player.shield = false;
+
+                document.getElementById('battleLog').innerHTML = '';
+                this.setupStage();
+                app.showScreen('game');
+            },
+
+            setupStage() {
+                const e = ENEMIES[this.stage];
+                this.enemy = { hp: e.maxHp, maxHp: e.maxHp, atk: e.atk, shield: false, data: e };
+                this.player.shield = false;
+                // Lekkie odnowienie między etapami
+                if (this.stage > 0) {
+                    this.player.hp = Math.min(this.player.maxHp, this.player.hp + 30);
+                    this.player.mana = this.player.maxMana;
+                }
+                this.isPlayerTurn = true;
+                this.log(`⚔️ Rozpoczyna się pojedynek z: <strong>${e.name}</strong> (${e.title})!`, 'text-amber-600 dark:text-amber-400 font-semibold');
+                this.updateUI();
+            },
+
+            castPlayerSpell(spellId) {
+                if (!this.isPlayerTurn) return;
+                const spell = SPELLS.find(s => s.id === spellId);
+                if (!spell) return;
+
+                if (this.player.mana < spell.mana) {
+                    this.log(`💧 Za mało many na <strong>${spell.name}</strong>! Użyj Rozbrojenia.`, 'text-blue-500');
+                    return;
+                }
+
+                this.isPlayerTurn = false;
+                this.player.mana = Math.min(this.player.maxMana, this.player.mana - spell.mana);
+
+                if (spell.id === 'disarm') {
+                    this.player.mana = Math.min(this.player.maxMana, this.player.mana + 10);
+                }
+
+                if (spell.type === 'shield') {
+                    this.player.shield = true;
+                    audioEngine.playSfx('shield');
+                    visualFX.spawnBurst('#22d3ee', 24, 'player');
+                    this.log(`🛡️ Rzucasz <strong>Tarczę</strong>! Następny atak rywala zostanie odbity.`);
+                } else if (spell.type === 'heal') {
+                    const bonus = app.selectedHouse.id === 'borsuk' ? 10 : 0;
+                    const healed = spell.dmg + bonus;
+                    this.player.hp = Math.min(this.player.maxHp, this.player.hp + healed);
+                    audioEngine.playSfx('heal');
+                    visualFX.spawnBurst('#34d399', 26, 'player');
+                    this.log(`💚 <strong>Uzdrowienie</strong> przywraca Ci <strong>+${healed} HP</strong>.`);
+                } else {
+                    // Zaklęcie ataku
+                    let dmg = Math.round(spell.dmg * app.selectedHouse.dmgMult);
+                    let isCrit = false;
+                    if (app.selectedHouse.id === 'waz' && Math.random() < 0.25) {
+                        dmg = Math.round(dmg * 1.4);
+                        isCrit = true;
+                    }
+
+                    if (spell.type === 'fire') audioEngine.playSfx('fire');
+                    else audioEngine.playSfx('attack');
+
+                    if (this.enemy.shield) {
+                        this.enemy.shield = false;
+                        audioEngine.playSfx('reflect');
+                        const reflected = Math.round(dmg * 0.5);
+                        this.player.hp = Math.max(0, this.player.hp - reflected);
+                        this.combo = 0;
+                        this.shakeCard('playerCard');
+                        this.log(`🔄 Bariera rywala odbiła zaklęcie! Otrzymujesz ${reflected} obr.`, 'text-rose-500');
+                    } else {
+                        this.enemy.hp = Math.max(0, this.enemy.hp - dmg);
+                        this.combo++;
+                        if (this.combo > this.maxCombo) this.maxCombo = this.combo;
+                        this.score += dmg + this.combo * 5;
+                        visualFX.spawnBurst(spell.color, 34, 'enemy');
+                        this.shakeCard('enemyCard');
+                        this.log(`${spell.icon} Rzucasz <strong>${spell.name}</strong> i zadajesz <strong>${dmg} obr.</strong>${isCrit ? ' (KRYTYK!)' : ''}`);
+                    }
+                }
+
+                this.updateUI();
+
+                // Sprawdź wygraną
+                if (this.enemy.hp <= 0) {
+                    this.score += 100 * (this.stage + 1);
+                    if (this.stage + 1 < ENEMIES.length) {
+                        audioEngine.playSfx('win');
+                        this.log(`🎉 Pokonujesz <strong>${this.enemy.data.name}</strong>! Kolejny rywal nadchodzi...`, 'text-emerald-500 font-bold');
+                        this.stage++;
+                        setTimeout(() => this.setupStage(), 1500);
+                    } else {
+                        this.endGame(true);
+                    }
+                    return;
+                }
+
+                // Tura przeciwnika
+                setTimeout(() => this.enemyTurn(), 850);
+            },
+
+            enemyTurn() {
+                const roll = Math.random();
+                if (roll < 0.2 && !this.enemy.shield) {
+                    this.enemy.shield = true;
+                    audioEngine.playSfx('shield');
+                    visualFX.spawnBurst('#a855f7', 20, 'enemy');
+                    this.log(`🛡️ <strong>${this.enemy.data.name}</strong> wznosi magiczną barierę!`);
+                } else {
+                    const dmg = Math.max(6, this.enemy.atk + Math.floor(Math.random() * 6 - 2));
+                    if (this.player.shield) {
+                        this.player.shield = false;
+                        audioEngine.playSfx('reflect');
+                        this.enemy.hp = Math.max(0, this.enemy.hp - dmg);
+                        this.score += dmg;
+                        visualFX.spawnBurst('#22d3ee', 28, 'enemy');
+                        this.shakeCard('enemyCard');
+                        this.log(`✨ Twoja <strong>Tarcza</strong> odbija zaklęcie! Rywal traci <strong>${dmg} HP</strong>!`, 'text-cyan-500 font-semibold');
+                    } else {
+                        this.player.hp = Math.max(0, this.player.hp - dmg);
+                        this.combo = 0;
+                        audioEngine.playSfx('hit');
+                        visualFX.spawnBurst('#f43f5e', 24, 'player');
+                        this.shakeCard('playerCard');
+                        this.log(`💥 <strong>${this.enemy.data.name}</strong> atakuje i zadaje Ci <strong>${dmg} obr.</strong>`, 'text-rose-500');
+                    }
+                }
+
+                // Regeneracja many co turę
+                const regen = app.selectedHouse.id === 'kruk' ? 10 : 6;
+                this.player.mana = Math.min(this.player.maxMana, this.player.mana + regen);
+
+                this.updateUI();
+
+                if (this.enemy.hp <= 0) {
+                    if (this.stage + 1 < ENEMIES.length) {
+                        audioEngine.playSfx('win');
+                        this.stage++;
+                        setTimeout(() => this.setupStage(), 1200);
+                    } else {
+                        this.endGame(true);
+                    }
+                    return;
+                }
+
+                if (this.player.hp <= 0) {
+                    this.endGame(false);
+                    return;
+                }
+
+                this.isPlayerTurn = true;
+                this.updateUI();
+            },
+
+            endGame(victory) {
+                if (victory) {
+                    audioEngine.playSfx('win');
+                    document.getElementById('endIcon').textContent = '🏆';
+                    document.getElementById('endTitle').textContent = 'Wielkie Zwycięstwo!';
+                    document.getElementById('endMessage').textContent = `Obroniłeś Akademię jako reprezentant domu ${app.selectedHouse.name} i pokonałeś Mrocznego Czarodzieja!`;
+                } else {
+                    audioEngine.playSfx('lose');
+                    document.getElementById('endIcon').textContent = '💫';
+                    document.getElementById('endTitle').textContent = 'Porażka na Arenie';
+                    document.getElementById('endMessage').textContent = `Nie martw się! Nawet najwięksi czarodzieje muszą czasem odpocząć i wrócić silniejsi.`;
+                }
+                document.getElementById('endScore').textContent = this.score;
+                document.getElementById('endCombo').textContent = 'x' + this.maxCombo;
+                app.showScreen('end');
+            },
+
+            shakeCard(id) {
+                const el = document.getElementById(id);
+                el.classList.remove('animate-shake');
+                void el.offsetWidth;
+                el.classList.add('animate-shake');
+            },
+
+            log(html, extraClass = '') {
+                const logBox = document.getElementById('battleLog');
+                const p = document.createElement('p');
+                if (extraClass) p.className = extraClass;
+                p.innerHTML = html;
+                logBox.prepend(p);
+            },
+
+            updateUI() {
+                // Pasek górny
+                document.getElementById('stageDisplay').textContent = `Pojedynek ${this.stage + 1} / ${ENEMIES.length}`;
+                document.getElementById('comboDisplay').textContent = `Combo: x${this.combo}`;
+                document.getElementById('scoreDisplay').textContent = this.score;
+
+                // Gracz
+                document.getElementById('playerAvatar').textContent = app.selectedHouse.emoji;
+                document.getElementById('playerAvatar').className = `w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br ${app.selectedHouse.colorClass} flex items-center justify-center text-2xl sm:text-3xl shadow-inner border border-white/20 animate-float`;
+                document.getElementById('playerHouseBadge').textContent = app.selectedHouse.name;
+                document.getElementById('playerHpText').textContent = `${this.player.hp} / ${this.player.maxHp}`;
+                document.getElementById('playerHpBar').style.width = `${(this.player.hp / this.player.maxHp) * 100}%`;
+                document.getElementById('playerManaText').textContent = `${this.player.mana} / ${this.player.maxMana}`;
+                document.getElementById('playerManaBar').style.width = `${(this.player.mana / this.player.maxMana) * 100}%`;
+                document.getElementById('playerShieldBadge').classList.toggle('hidden', !this.player.shield);
+
+                // Przeciwnik
+                document.getElementById('enemyAvatar').textContent = this.enemy.data.emoji;
+                document.getElementById('enemyName').textContent = this.enemy.data.name;
+                document.getElementById('enemyTitle').textContent = this.enemy.data.title;
+                document.getElementById('enemyHpText').textContent = `${this.enemy.hp} / ${this.enemy.maxHp}`;
+                document.getElementById('enemyHpBar').style.width = `${(this.enemy.hp / this.enemy.maxHp) * 100}%`;
+                document.getElementById('enemyShieldBadge').classList.toggle('hidden', !this.enemy.shield);
+
+                // Tura i dostępność zaklęć
+                const turnBadge = document.getElementById('turnIndicator');
+                turnBadge.textContent = this.isPlayerTurn ? 'Twoja tura' : 'Tura rywala...';
+                turnBadge.className = this.isPlayerTurn
+                    ? 'text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                    : 'text-xs font-bold px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-700 dark:text-rose-300';
+
+                SPELLS.forEach(s => {
+                    const btn = document.getElementById(`spellBtn-${s.id}`);
+                    if (btn) {
+                        const disabled = !this.isPlayerTurn || this.player.mana < s.mana;
+                        btn.disabled = disabled;
+                        btn.classList.toggle('opacity-45', disabled);
+                    }
+                });
+            }
+        };
+
+        window.addEventListener('DOMContentLoaded', () => app.init());
+    </script>
+</body>
+</html>
